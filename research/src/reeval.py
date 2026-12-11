@@ -8,14 +8,14 @@ Protocol
   * Repeated stratified k-fold cross-validation (default 5 folds x 5 seeds).
     Every row is predicted once per seed by a model that never saw it.
   * Models: majority class (class prior), Bernoulli Naive Bayes, multinomial
-    logistic regression, histogram gradient boosting. Default hyperparameters,
-    no tuning.
+    logistic regression, histogram gradient boosting with min_samples_leaf=5
+    and with min_samples_leaf=1. Otherwise default hyperparameters, no tuning.
   * Robustness: test rows are also scored with only a fraction of their
     symptoms kept (symptom dropout), simulating patients who report some of
     their symptoms. Models are always trained on complete rows.
   * Metrics: top-1 accuracy, top-3 accuracy, macro-F1. Each is reported as the
     mean over seeds, the standard deviation over seeds, and a 95% bootstrap
-    confidence interval over rows.
+    confidence interval over rows, resampled within each disease.
 
 Run from the repo root:
 
@@ -53,6 +53,12 @@ MODELS = {
     "logistic_regression": lambda seed: LogisticRegression(max_iter=5000),
     "gradient_boosting": lambda seed: HistGradientBoostingClassifier(
         max_iter=100, min_samples_leaf=5, early_stopping=False, random_state=seed
+    ),
+    # Same model with min_samples_leaf=1: with only about 4-8 training rows per
+    # disease in each fold, a minimum of 5 rows per leaf may stop trees from
+    # separating diseases.
+    "gradient_boosting_leaf1": lambda seed: HistGradientBoostingClassifier(
+        max_iter=100, min_samples_leaf=1, early_stopping=False, random_state=seed
     ),
 }
 
@@ -123,10 +129,14 @@ def summarise(true_idx, pred_idx, top3_hit, n_classes, n_boot, rng):
             ),
         }
 
+    # Class-stratified bootstrap: resample rows within each disease, keeping every
+    # disease's row count fixed. A plain row bootstrap can leave diseases with few
+    # or no rows, which biases macro-F1 downward.
+    groups = [np.flatnonzero(true_idx == c) for c in np.unique(true_idx)]
     point = per_seed(np.arange(n))
     boot = {m: np.empty(n_boot) for m in METRICS}
     for b in range(n_boot):
-        rows = rng.integers(0, n, size=n)
+        rows = np.concatenate([rng.choice(g, size=len(g), replace=True) for g in groups])
         for m, values in per_seed(rows).items():
             boot[m][b] = values.mean()
     return {
@@ -234,20 +244,21 @@ def print_report(r):
     print(f"Nearest training row has the same disease: "
           f"{nd['nearest_train_row_has_same_disease']:.0%}")
     print()
-    header = f"{'model':<22}{'kept':>6}  " + "".join(f"{m:>26}" for m in METRICS)
+    header = f"{'model':<25}{'kept':>6}  " + "".join(f"{m:>26}" for m in METRICS)
     print(header)
     print("-" * len(header))
     table = {}
     for row in r["results"]:
         table.setdefault((row["model"], row["symptoms_kept"]), {})[row["metric"]] = row
     for (model, frac), cells in table.items():
-        line = f"{model:<22}{frac:>6.0%}  "
+        line = f"{model:<25}{frac:>6.0%}  "
         for m in METRICS:
             c = cells[m]
             line += f"{c['mean']:>8.3f} [{c['ci_low']:.3f}, {c['ci_high']:.3f}]".rjust(26)
         print(line)
     print()
-    print("Cells: mean over seeds [95% bootstrap CI over rows]. Seed standard "
+    print("Cells: mean over seeds [95% bootstrap CI, rows resampled within each "
+          "disease]. Seed standard "
           "deviations are in the CSV.")
 
 

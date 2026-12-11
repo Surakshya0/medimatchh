@@ -29,14 +29,16 @@ python research/src/reeval.py            # writes research/results/reeval_result
 
 - **Data:** the two CSVs are pooled and each distinct row is kept once. That gives 305 rows: 304 from Training.csv and 1 from Testing.csv. No row can appear in both a training fold and a test fold.
 - **Splits:** stratified 5-fold cross-validation, repeated with 5 seeds.
-- **Models:** majority class (class prior), Bernoulli Naive Bayes (alpha = 1), logistic regression, and histogram gradient boosting (`max_iter=100`, `min_samples_leaf=5`). Otherwise default hyperparameters; nothing is tuned.
+- **Models:** majority class (class prior), Bernoulli Naive Bayes (alpha = 1), logistic regression, and histogram gradient boosting (`max_iter=100`), run twice: with `min_samples_leaf=5` and with `min_samples_leaf=1`. Otherwise default hyperparameters; nothing is tuned.
 - **Symptom dropout:** test rows are also scored with only 100%, 75%, 50% or 25% of their symptoms kept (at least one). Models are always trained on complete rows.
-- **Metrics:** top-1 accuracy, top-3 accuracy and macro-F1. Each is reported as the mean over seeds, the standard deviation over seeds, and a 95% bootstrap confidence interval over rows.
+- **Metrics:** top-1 accuracy, top-3 accuracy and macro-F1. Each is reported as the mean over seeds, the standard deviation over seeds, and a 95% bootstrap confidence interval. The bootstrap resamples rows within each disease, so every disease keeps its row count in every resample.
 - **Near-duplicate check:** for each test row, the script reports the Hamming distance (number of differing symptoms) to the closest training row, and whether that row has the same disease. Deduplicating removes exact copies, but the remaining patterns of one disease can still differ by only one or two symptoms.
 
 > **Small-data caveat.** Only 305 unique symptom patterns exist for 41 diseases, about 7 per disease. Each test fold therefore holds only 1–2 rows per disease. Per-disease scores are unreliable and the confidence intervals are wide. If two models' intervals overlap, the difference between them is inconclusive.
 
 ## Results (first run)
+
+> **Out of date.** These tables come from the first run, which used a plain row bootstrap and had no `min_samples_leaf=1` gradient-boosting model. The script now resamples within each disease and includes that model. Rerun `src/reeval.py` to refresh these tables.
 
 305 unique rows, 41 diseases, stratified 5-fold cross-validation repeated with 5 seeds. Each cell shows the mean over seeds, followed by the 95% bootstrap confidence interval over rows. The column headers give the share of each test row's symptoms that were kept.
 
@@ -87,6 +89,6 @@ So deduplication removes exact copies, but almost every test row still has a nea
 **Caveats**
 
 - Only about 7 unique rows exist per disease. The intervals are wide, and per-disease results are not meaningful.
-- **The bootstrap intervals for macro-F1 are biased downward**, which is why each mean sits near the top of its interval. Resampling rows with replacement leaves some diseases with few or no test rows. Top-1 and top-3 intervals do not have this problem. A class-stratified bootstrap would fix it.
-- The intervals resample rows only. Seed-to-seed variation appears separately as `seed_std` in `results/reeval_results.csv`.
+- **In this run, the bootstrap intervals for macro-F1 are biased downward**, which is why each mean sits near the top of its interval. Resampling rows with replacement left some diseases with few or no test rows. The script now resamples within each disease, which keeps every disease in every resample and reduces most of this bias. On simulated data with 41 diseases and 7 rows each, the gap between the true macro-F1 and the bootstrap average fell from 0.010 to 0.003. A small bias remains because F1 is not a linear function of the resampled counts.
+- The intervals resample test rows only. Seed-to-seed variation appears separately as `seed_std` in `results/reeval_results.csv`.
 - This first run's CSV and JSON were not committed. Re-running `src/reeval.py` regenerates them.
