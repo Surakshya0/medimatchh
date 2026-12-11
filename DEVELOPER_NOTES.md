@@ -76,21 +76,19 @@ These accounts are created by the seed script for local development.
 
 ### Disease classification
 
-| Metric             | Before | After                                  |
-|--------------------|--------|----------------------------------------|
-| Top-1 accuracy     | 92.86% | 97.62%                                 |
-| 5-fold CV          | 94.88% | 100.00%                                |
-| Misclassifications | 3      | 1 (Fungal infection → Chicken pox)     |
+The earlier test-set and cross-validation figures were withdrawn because of
+train/test leakage: `data/Training.csv` has 4,920 rows but only 304 unique ones,
+and 41 of the 42 rows in `data/Testing.csv` appear verbatim in the training set.
+`npm run eval` and `npm run cross-validate` still run, but their output measures
+lookup of seen rows, not generalisation. Reproduce the audit with
+`python research/src/audit_kaggle.py`; see "Data Leakage Finding" in the README.
+A leakage-free re-evaluation is being built under `research/`.
 
 ### Doctor ranking
 
-| Metric        | Before | After  |
-|---------------|--------|--------|
-| Top-1 correct | 43.9%  | 90.2%  |
-| Top-3 correct | 75.6%  | 97.6%  |
-| Avg spec rank | N/A    | 1.2    |
-
-Reproduce with `npm run eval`, `npm run cross-validate` and `npm run eval-doctors`.
+`npm run eval-doctors` scores rankings against `server/specialtyMapping.ts`,
+the same mapping the scorer uses to boost doctors, so its numbers are not an
+independent accuracy estimate and are not reported.
 
 ### Seeded database
 

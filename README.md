@@ -19,14 +19,13 @@ A full-stack medical platform featuring **AI-powered symptom analysis** using Na
 ## Features
 
 ### AI Symptom Checker
-- **Bernoulli Naive Bayes** classifier trained on 4,920+ medical records
+- **Bernoulli Naive Bayes** classifier trained on the Kaggle disease-prediction dataset (4,920 rows, of which only 304 are unique; see [Data Leakage Finding](#data-leakage-finding))
 - Analyzes 152 symptoms across 41 diseases
-- **97.6% top-1 accuracy** with intelligent confidence scoring
-- entropy-based uncertainty quantification
+- Confidence scoring with entropy-based uncertainty quantification (thresholds not yet calibrated)
 
 ### Smart Doctor Matching
 - Specialty-aware ranking based on detected symptoms
-- **90.2% top-1 specialty match** accuracy
+- Multi-factor scoring that follows a hand-written disease→specialty mapping
 - Multi-factor scoring: symptom relevance, expertise, experience, ratings
 
 ### Patient Portal
@@ -146,24 +145,30 @@ medinew/
 
 ---
 
-## AI Performance
+## Data Leakage Finding
 
-### Disease Classification
+Earlier versions of this README reported **97.6% test accuracy** and **100% 5-fold cross-validation accuracy** for the disease classifier. **Those numbers are not valid measures of generalisation and have been withdrawn.** A duplicate audit of the Kaggle dataset shows why:
 
-| Metric | Score |
-|--------|-------|
-| Top-1 Accuracy | **97.62%** |
-| 5-Fold Cross-Validation | **100%** |
-| Diseases Supported | 41 |
-| Symptoms Analyzed | 152 |
+| Finding | Value |
+|---------|-------|
+| Rows in `data/Training.csv` | 4,920 |
+| Unique rows (symptom vector + disease) | **304** (93.8% of rows are duplicates) |
+| Copies per unique row | 6 to 90 |
+| Diseases | 41, with 5 to 10 unique symptom patterns each |
+| Rows in `data/Testing.csv` | 42 |
+| Test rows that appear verbatim in the training set | **41 / 42** |
 
-### Doctor Specialty Matching
+- **Test accuracy (97.6%)** came almost entirely from lookups of rows the model had already seen. The only test row that is absent from the training data (a *Fungal infection* case, 5 symptoms away from its nearest training row) was also the only misclassification.
+- **Cross-validation accuracy (100%)** is inflated in the same way: copies of each unique row land in both the training and validation folds.
 
-| Metric | Score |
-|--------|-------|
-| Top-1 Specialty Match | **90.2%** |
-| Top-3 Specialty Match | **97.6%** |
-| Average Specialty Rank | **1.2** |
+Reproduce the audit with the standard library only (no install needed):
+
+```bash
+python research/src/audit_kaggle.py
+python research/src/audit_kaggle.py --json research/results/audit_kaggle.json   # full per-disease breakdown
+```
+
+A leakage-free re-evaluation (deduplicated, group-aware splits; Bernoulli Naive Bayes, logistic regression and gradient boosting; calibration and abstention) is in progress under `research/`. Its results will replace this section.
 
 ---
 
@@ -171,73 +176,15 @@ medinew/
 
 ### 1. AI Disease Classification Results
 
-#### 1.1 Test Set Evaluation (42 records)
-
-The Naive Bayes classifier was evaluated on a held-out test set of 42 medical records from `data/Testing.csv`.
-
-| Metric | Result |
-|--------|--------|
-| **Top-1 Accuracy** | 97.62% (41/42 correct) |
-| **Top-3 Accuracy** | 100% (42/42 in top 3) |
-| **Error Rate** | 2.38% (1 misclassification) |
-| **Total Test Cases** | 42 |
-
-**Misclassification Analysis:**
-| Actual Disease | Predicted | Reason |
-|----------------|-----------|--------|
-| Fungal infection | Chicken pox | Borderline symptoms (rash, itching) overlap |
-
-> The single misclassification occurred between Fungal infection and Chicken pox, both presenting with similar dermatological symptoms (rash, itching). This is a clinically borderline case.
-
-#### 1.2 5-Fold Stratified Cross-Validation
-
-| Fold | Accuracy |
-|------|----------|
-| Fold 1 | 100.00% |
-| Fold 2 | 100.00% |
-| Fold 3 | 100.00% |
-| Fold 4 | 100.00% |
-| Fold 5 | 100.00% |
-| **Average** | **100.00%** |
-
-> Cross-validation confirms the model's robustness with zero variance across folds.
-
-#### 1.3 Confidence Distribution
-
-| Category | Count | Percentage |
-|----------|-------|------------|
-| High Confidence | 38 | 90.5% |
-| Medium Confidence | 3 | 7.1% |
-| Low Confidence | 1 | 2.4% |
-
-#### 1.4 Per-Disease Classification Metrics (Selected)
-
-| Disease | Support | Precision | Recall | F1-Score |
-|---------|---------|-----------|--------|----------|
-| Flu | 1 | 1.000 | 1.000 | 1.000 |
-| Common Cold | 1 | 1.000 | 1.000 | 1.000 |
-| Heart attack | 1 | 1.000 | 1.000 | 1.000 |
-| Tuberculosis | 1 | 1.000 | 1.000 | 1.000 |
-| Migraine | 1 | 1.000 | 1.000 | 1.000 |
-| Diabetes | 1 | 1.000 | 1.000 | 1.000 |
-| Fungal infection | 1 | 0.000 | 1.000 | 0.000 |
-| Chicken pox | 1 | 1.000 | 0.000 | 0.000 |
-| **Macro Average** | — | **0.976** | **0.976** | **0.976** |
-| **Weighted Average** | — | **0.976** | **0.976** | **0.976** |
+The original test-set, cross-validation, confidence-distribution and per-disease tables were computed on the leaked splits described above and have been removed. Updated results will come from the leakage-free evaluation in `research/`.
 
 ---
 
 ### 2. Doctor Specialty Matching Results
 
-#### 2.1 Before vs After Optimization
+Doctor ranking is a system component and has no independent accuracy figure yet. The earlier top-1/top-3 specialty-match numbers were removed because they were scored against the hand-written disease→specialty mapping in `server/specialtyMapping.ts`, which the ranking itself uses to boost doctors, so the evaluation was circular.
 
-| Metric | Before | After | Improvement |
-|--------|--------|-------|-------------|
-| Top-1 Correct | 43.9% (18/41) | **90.2%** (37/41) | +46.3% |
-| Top-3 Correct | 75.6% (31/41) | **97.6%** (40/41) | +22.0% |
-| Avg Specialty Rank | N/A | **1.2** | — |
-
-#### 2.2 Optimization Techniques Applied
+#### 2.1 Optimization Techniques Applied
 
 | Technique | Description |
 |-----------|-------------|
@@ -245,7 +192,7 @@ The Naive Bayes classifier was evaluated on a held-out test set of 42 medical re
 | **Specialty-Specific Expertise** | Rheumatology for joint/muscle, Endocrinology for thyroid |
 | **Multi-Factor Scoring** | Symptom (30%) + Expertise (20%) + Experience (15%) + Rating (15%) + Availability (10%) + Location (10%) |
 
-#### 2.3 Example: Arthritis (Expected: Rheumatology)
+#### 2.2 Example: Arthritis (Expected: Rheumatology)
 
 | Rank | Specialty | Score | Symptom Matches |
 |------|-----------|-------|-----------------|
@@ -323,18 +270,6 @@ The Naive Bayes classifier was evaluated on a held-out test set of 42 medical re
 | Database Query Time | < 10ms |
 | Page Load Time | < 2s |
 | API Response Time | < 100ms |
-
----
-
-### 6. Comparison with Existing Systems
-
-| Feature | MediMatchPro | Traditional Systems |
-|---------|--------------|---------------------|
-| AI Symptom Analysis | Bernoulli Naive Bayes (97.6%) | Manual diagnosis |
-| Doctor Matching | Multi-factor ranking | Random/Manual |
-| Real-time Results | Instant (< 50ms) | Days/Weeks |
-| Cross-Platform | Web-based | Platform-specific |
-| Cost | Open-source | Expensive licenses |
 
 ---
 
