@@ -177,12 +177,13 @@ python research/src/audit_kaggle.py --json research/results/audit_kaggle.json   
 | Majority class | 3.3% | 3.3% | 3.3% | 3.3% |
 | Bernoulli Naive Bayes (the app's model) | 97.2% | 91.5% | 78.6% | 28.8% |
 | Logistic regression | 100% | 98.8% | 91.0% | 44.0% |
-| Gradient boosting (untuned) | 68.3% | 51.4% | 31.0% | 14.7% |
+| Gradient boosting (`min_samples_leaf=5`) | 68.3% | 51.4% | 31.0% | 14.7% |
+| Gradient boosting (`min_samples_leaf=1`) | 75.9% | 62.0% | 47.6% | 29.2% |
 
 - **Accuracy stays high after deduplication because the benchmark is too easy.** 91% of test rows differ from a training row of the same disease by just one symptom.
 - **The symptom-dropout curve is the meaningful result.** Accuracy falls sharply when patients report only some of their symptoms, which is the realistic case. Logistic regression degrades more slowly than Naive Bayes.
-- **Gradient boosting's low score is probably a configuration problem, not a weakness of the method.** `min_samples_leaf=5` is too restrictive when each disease has only about 4–8 training rows per fold. This has not yet been tested with tuning.
-- **With only about 7 unique rows per disease, every estimate has wide error bars.**
+- **Gradient boosting fits this tiny dataset poorly**, with only about 4–8 training rows per disease in each fold. Relaxing `min_samples_leaf` from 5 to 1 helps only partly: top-1 accuracy rises from 68.3% to 75.9%, still far below Naive Bayes and logistic regression.
+- **With only about 7 unique rows per disease, every estimate has wide error bars.** The confidence intervals resample rows within each disease. They don't account for variation in how many rows each disease has, and the majority-class baseline's intervals have zero width.
 
 Next steps in `research/`: probability calibration and abstention (referring uncertain cases to a general doctor), then a larger and more realistic dataset.
 
