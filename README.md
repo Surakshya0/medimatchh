@@ -168,7 +168,23 @@ python research/src/audit_kaggle.py
 python research/src/audit_kaggle.py --json research/results/audit_kaggle.json   # full per-disease breakdown
 ```
 
-A leakage-free re-evaluation (deduplicated, group-aware splits; Bernoulli Naive Bayes, logistic regression and gradient boosting; calibration and abstention) is in progress under `research/`. Its results will replace this section.
+### Leakage-free re-evaluation
+
+`research/src/reeval.py` keeps each distinct row once, giving 305 rows. It runs stratified 5-fold cross-validation repeated with 5 seeds, so no row appears in both training and test. It also scores each test row with only part of its symptoms kept. The table shows top-1 accuracy as the mean over seeds; full tables with 95% confidence intervals are in [`research/README.md`](research/README.md).
+
+| Model | All symptoms | 75% kept | 50% kept | 25% kept |
+|-------|-------------|----------|----------|----------|
+| Majority class | 3.3% | 3.3% | 3.3% | 3.3% |
+| Bernoulli Naive Bayes (the app's model) | 97.2% | 91.5% | 78.6% | 28.8% |
+| Logistic regression | 100% | 98.8% | 91.0% | 44.0% |
+| Gradient boosting (untuned) | 68.3% | 51.4% | 31.0% | 14.7% |
+
+- **Accuracy stays high after deduplication because the benchmark is too easy.** 91% of test rows differ from a training row of the same disease by just one symptom.
+- **The symptom-dropout curve is the meaningful result.** Accuracy falls sharply when patients report only some of their symptoms, which is the realistic case. Logistic regression degrades more slowly than Naive Bayes.
+- **Gradient boosting's low score is probably a configuration problem, not a weakness of the method.** `min_samples_leaf=5` is too restrictive when each disease has only about 4–8 training rows per fold. This has not yet been tested with tuning.
+- **With only about 7 unique rows per disease, every estimate has wide error bars.**
+
+Next steps in `research/`: probability calibration and abstention (referring uncertain cases to a general doctor), then a larger and more realistic dataset.
 
 ---
 
@@ -176,7 +192,7 @@ A leakage-free re-evaluation (deduplicated, group-aware splits; Bernoulli Naive 
 
 ### 1. AI Disease Classification Results
 
-The original test-set, cross-validation, confidence-distribution and per-disease tables were computed on the leaked splits described above and have been removed. Updated results will come from the leakage-free evaluation in `research/`.
+The original test-set, cross-validation, confidence-distribution and per-disease tables were computed on the leaked splits described above and have been removed. See [Leakage-free re-evaluation](#leakage-free-re-evaluation) for the current results.
 
 ---
 
