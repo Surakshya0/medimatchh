@@ -84,7 +84,7 @@ So deduplication removes exact copies, but almost every test row still has a nea
   - With half of each patient's symptoms kept, NB falls to 78.6% and logistic regression to 91.0%. With a quarter kept, they fall to 28.8% and 44.0%.
   - Top-3 accuracy degrades more slowly: logistic regression still reaches 71.7% at 25%.
   - Logistic regression beats NB at every level, and their confidence intervals do not overlap.
-- **Gradient boosting fits this tiny dataset poorly.** Relaxing `min_samples_leaf` from 5 to 1 helps only partly: top-1 accuracy with all symptoms rises from 68.3% to 75.9%, still far below NB and logistic regression. The leaf-1 model degrades more slowly under heavy dropout. At 25% kept, its top-1 (29.2%) matches NB's (28.8%), and its macro-F1 is higher (0.315 vs 0.239, non-overlapping intervals). It still trails logistic regression at every level.
+- **Gradient boosting fits this tiny dataset poorly: relaxing `min_samples_leaf` from 5 to 1 raises top-1 accuracy only from 68.3% to 75.9%, far below NB and logistic regression.** With 25% of symptoms kept, the leaf-1 model degrades more gracefully than NB (macro-F1 0.315 vs 0.239, non-overlapping intervals), but it still trails logistic regression at every level.
 - **The majority-class baseline sets the chance floor** at 3.3% top-1 and 9.2% top-3.
 
 **Caveats**
