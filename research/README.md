@@ -96,3 +96,38 @@ So deduplication removes exact copies, but almost every test row still has a nea
 - **Macro-F1 intervals are still slightly biased downward.** For example, NB at 50% kept scores 0.767 with an interval of [0.738, 0.782]. Resampling within each disease removed most of the bias of the earlier plain row bootstrap. On simulated data with 41 diseases and 7 rows each, the gap between the true macro-F1 and the bootstrap average fell from 0.010 to 0.003. A small bias remains because F1 is not a linear function of the resampled counts.
 - The intervals resample test rows only. Seed-to-seed variation appears separately as `seed_std` in `results/reeval_results.csv`.
 - The CSV and JSON from this run were not committed. Re-running `src/reeval.py` regenerates them.
+
+## 3. Calibration and selective prediction (`src/calibration.py`)
+
+```bash
+python research/src/calibration.py               # CSV + 9 PNGs in research/results/
+python research/src/calibration.py --no-plots    # CSV only (no matplotlib needed)
+```
+
+**Question:** when the model is unsure, does it know it? Can it abstain on unsure cases instead of guessing?
+
+- **Setup:** the same as `reeval.py`. It uses the 305 deduplicated rows, stratified 5-fold cross-validation repeated over 5 seeds, and the same symptom-dropout masks at 100%, 75%, 50% and 25% kept. The models are Bernoulli NB (alpha = 1) and logistic regression (`max_iter=5000`).
+- **Variants scored on each test fold:**
+  - `full_uncal`: trained on the whole training fold. This is the `reeval.py` model.
+  - `sub_uncal`: trained on 80% of the training fold.
+  - `sub_ts`: `sub_uncal` with temperature scaling. A single temperature T is fitted by minimizing log-loss on the other 20%. That 20% is drawn within each disease, and every disease keeps at least one row in the 80%.
+
+  Comparing `sub_uncal` with `sub_ts` isolates the effect of T.
+- **Metrics:**
+  - Accuracy, mean top-1 confidence, and confidence minus accuracy (positive means overconfident).
+  - ECE (10 equal-width bins), Brier score (summed over classes, range 0–2) and log-loss.
+  - Selective accuracy at 100%, 80% and 50% coverage. The model abstains on the least-confident rows.
+  - AURC, the area under the risk-coverage curve (lower is better).
+
+  Each metric is the mean ± standard deviation over the 25 seed-fold pairs. Ties in confidence are scored at their expected value under random tie-breaking.
+- **Outputs:**
+  - `results/calibration_results.csv` holds every number, including the fitted temperatures and how often T hit its search bound of [0.01, 100].
+  - `results/reliability_<model>_<keep>.png` shows reliability diagrams before and after scaling.
+  - `results/risk_coverage.png` shows risk-coverage curves.
+
+  Both kinds of figure pool test predictions over all folds and seeds.
+
+**Design caveats:**
+- T is fitted on calibration rows with all symptoms present, and the same T is applied at every keep-rate. The dropout levels are therefore a distribution shift that T was not fitted for. `--calib-keep 0.5` fits T on rows with half their symptoms dropped instead.
+- On complete rows, logistic regression is near 100% accurate. Log-loss then keeps falling as T shrinks, so T can run to the lower bound and sharpen the model. Check `temperature_at_bound_share` in the CSV before interpreting the `sub_ts` rows.
+- Test folds hold about 61 rows. Per-fold ECE with 10 bins is noisy, so read the standard deviations.
