@@ -141,4 +141,9 @@ From a run with 5 folds × 5 seeds. Values are means over the 25 seed-fold pairs
 - **Temperature scaling fixes logistic regression only at the shift it was fitted for.** The fitted T is very small (median 0.02, range 0.01–0.24) and sometimes reaches the search's 0.01 lower bound. At 50% kept, ECE falls from 0.706 to 0.089 and Brier from 0.678 to 0.173. At 25% kept the scaled model becomes overconfident instead: ECE rises from 0.351 to 0.505 and Brier from 0.902 to 1.047. T was fitted on complete rows, so it does not transfer to heavy symptom dropout.
 - **Abstaining helps, and temperature scaling improves logistic regression's ranking even where it hurts calibration.** At 25% kept, answering only the 50% most confident rows raises logistic regression's accuracy from 0.438 to 0.556 with T, and AURC falls from 0.531 to 0.427. For Naive Bayes at 50% kept, accuracy at 50% coverage is 0.919, against 0.786 when it answers every row. Its risk-coverage results are unchanged by T.
 
-**Caveat.** For logistic regression, the scaled results depend on how small T is allowed to be. The console output does not say how often T hit the lower bound; check `temperature_at_bound_share` in the CSV. Fitting T on rows with symptoms dropped (`--calib-keep`) is the obvious next run.
+- **T rarely reached its search bound.** `temperature_at_bound_share` was 0.04 for logistic regression (1 of 25 fits at T = 0.01) and 0.00 for Naive Bayes, so the bound does not drive the results.
+- **Fitting T on rows with symptoms dropped (`--calib-keep`) helps at the level it matches and hurts elsewhere.**
+  - For logistic regression at 25% kept, ECE goes from 0.351 to 0.255 with `--calib-keep 0.5` and to 0.197 with `--calib-keep 0.25`. Fitted on complete rows, it went to 0.505.
+  - For Naive Bayes, `--calib-keep 0.25` improves ECE at 25% kept (0.254 → 0.104) but worsens it at 100–50% kept, for example 0.065 → 0.138 at 100%.
+
+  No single temperature suits every level of missing information. Calibration would have to depend on how many symptoms a patient reports.
