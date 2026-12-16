@@ -131,3 +131,14 @@ python research/src/calibration.py --no-plots    # CSV only (no matplotlib neede
 - T is fitted on calibration rows with all symptoms present, and the same T is applied at every keep-rate. The dropout levels are therefore a distribution shift that T was not fitted for. `--calib-keep 0.5` fits T on rows with half their symptoms dropped instead.
 - On complete rows, logistic regression is near 100% accurate. Log-loss then keeps falling as T shrinks, so T can run to the lower bound and sharpen the model. Check `temperature_at_bound_share` in the CSV before interpreting the `sub_ts` rows.
 - Test folds hold about 61 rows. Per-fold ECE with 10 bins is noisy, so read the standard deviations.
+
+### Results
+
+From a run with 5 folds × 5 seeds. Values are means over the 25 seed-fold pairs; standard deviations are in the console output and the CSV. The first two bullets use the model trained on the full training fold (`full_uncal`). The temperature-scaling and selective-prediction bullets compare `sub_uncal` with `sub_ts`.
+
+- **Naive Bayes is well calibrated until symptoms get sparse.** With 100%, 75% and 50% of symptoms kept, its confidence is within 0.02 of its accuracy (ECE 0.045–0.121). With 25% kept it becomes overconfident: confidence 0.463 vs accuracy 0.288. Temperature scaling does almost nothing (T ≈ 1.04, range 0.73–1.36), and every metric changes by 0.006 or less.
+- **Logistic regression is strongly underconfident.** It is 100% accurate on complete rows with mean confidence 0.745. At 50% kept it is 91.0% accurate with confidence 0.221 (ECE 0.689).
+- **Temperature scaling fixes logistic regression only at the shift it was fitted for.** The fitted T is very small (median 0.02, range 0.01–0.24) and sometimes reaches the search's 0.01 lower bound. At 50% kept, ECE falls from 0.706 to 0.089 and Brier from 0.678 to 0.173. At 25% kept the scaled model becomes overconfident instead: ECE rises from 0.351 to 0.505 and Brier from 0.902 to 1.047. T was fitted on complete rows, so it does not transfer to heavy symptom dropout.
+- **Abstaining helps, and temperature scaling improves logistic regression's ranking even where it hurts calibration.** At 25% kept, answering only the 50% most confident rows raises logistic regression's accuracy from 0.438 to 0.556 with T, and AURC falls from 0.531 to 0.427. For Naive Bayes at 50% kept, accuracy at 50% coverage is 0.919, against 0.786 when it answers every row. Its risk-coverage results are unchanged by T.
+
+**Caveat.** For logistic regression, the scaled results depend on how small T is allowed to be. The console output does not say how often T hit the lower bound; check `temperature_at_bound_share` in the CSV. Fitting T on rows with symptoms dropped (`--calib-keep`) is the obvious next run.
